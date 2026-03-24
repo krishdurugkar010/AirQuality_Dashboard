@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>AirSafe India — Live AQI Dashboard</title>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=Syne:wght@700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <link rel="stylesheet" href="style.css"/>
+</head>
+<body>
+
+  <!-- NOISE OVERLAY -->
+  <div class="noise"></div>
+
+  <!-- ALERT BANNER -->
+  <div class="alert-banner" id="alertBanner" style="display:none">
+    <span id="alertText"></span>
+    <button onclick="document.getElementById('alertBanner').style.display='none'">✕</button>
+  </div>
+
+  <!-- HEADER -->
+  <header>
+    <div class="header-content">
+      <div class="brand">
+        <div class="brand-icon">
+          <svg viewBox="0 0 40 40" fill="none">
+            <circle cx="20" cy="20" r="18" stroke="#4ade80" stroke-width="2"/>
+            <path d="M10 22 Q20 10 30 22" stroke="#4ade80" stroke-width="2.5" stroke-linecap="round" fill="none"/>
+            <circle cx="20" cy="24" r="4" fill="#4ade80"/>
+          </svg>
+        </div>
+        <div>
+          <h1>AirSafe <em>India</em></h1>
+          <p class="tagline">Hyperlocal Air Quality Intelligence</p>
+        </div>
+      </div>
+      <div class="header-stats">
+        <div class="stat-pill" id="livePill">
+          <span class="dot"></span> LIVE
+        </div>
+        <div class="stat-pill gray" id="timePill">--:--</div>
+        <div class="stat-pill gray" id="cityCountPill">0 Cities</div>
+      </div>
+    </div>
+  </header>
+
+  <!-- HERO SEARCH -->
+  <section class="hero">
+    <div class="hero-bg-text">AQI</div>
+    <div class="hero-content">
+      <h2>Know Your Air.<br/><span>Protect Your Health.</span></h2>
+      <p>Real-time air quality data for every major city across India</p>
+      <div class="search-bar">
+        <span class="search-icon">🔍</span>
+        <input type="text" id="searchInput" placeholder="Search any city in India..." onkeydown="if(event.key==='Enter') doSearch()"/>
+        <button class="search-btn" onclick="doSearch()">Check AQI</button>
+      </div>
+      <div class="quick-tags">
+        <span>Popular:</span>
+        <button onclick="quickLoad('Delhi')">Delhi</button>
+        <button onclick="quickLoad('Mumbai')">Mumbai</button>
+        <button onclick="quickLoad('Nagpur')">Nagpur</button>
+        <button onclick="quickLoad('Bangalore')">Bangalore</button>
+        <button onclick="quickLoad('Chennai')">Chennai</button>
+        <button onclick="quickLoad('Kolkata')">Kolkata</button>
+        <button onclick="quickLoad('Hyderabad')">Hyderabad</button>
+        <button onclick="quickLoad('Pune')">Pune</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- DETAIL PANEL (shown when city selected) -->
+  <section class="detail-panel" id="detailPanel" style="display:none">
+    <div class="panel-header">
+      <div>
+        <h3 id="panelCity">City Name</h3>
+        <p id="panelState">State, India</p>
+      </div>
+      <button class="close-panel" onclick="document.getElementById('detailPanel').style.display='none'">✕ Close</button>
+    </div>
+
+    <div class="panel-body">
+      <!-- AQI Meter -->
+      <div class="aqi-meter-card">
+        <div class="meter-wrap">
+          <svg class="meter-svg" viewBox="0 0 200 110">
+            <path d="M10 100 A90 90 0 0 1 190 100" fill="none" stroke="#1e293b" stroke-width="18" stroke-linecap="round"/>
+            <path id="meterArc" d="M10 100 A90 90 0 0 1 190 100" fill="none" stroke="#4ade80" stroke-width="18" stroke-linecap="round"
+              stroke-dasharray="283" stroke-dashoffset="283"/>
+          </svg>
+          <div class="meter-center">
+            <div class="meter-num" id="meterNum">--</div>
+            <div class="meter-lbl">AQI</div>
+          </div>
+        </div>
+        <div class="aqi-badge" id="aqiBadge">--</div>
+        <p class="aqi-tip" id="aqiTip">Search a city to begin</p>
+      </div>
+
+      <!-- Pollutants -->
+      <div class="pollutants-card">
+        <h4>🧪 Pollutant Levels</h4>
+        <div class="poll-items" id="pollItems">
+          <div class="poll-placeholder">Select a city to see data</div>
+        </div>
+      </div>
+
+      <!-- Personas -->
+      <div class="personas-card">
+        <h4>👥 Who Should Be Careful?</h4>
+        <div class="persona-items" id="personaItems">
+          <div class="poll-placeholder">Select a city to see alerts</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- INDIA MAP -->
+  <section class="map-wrap">
+    <div class="section-head">
+      <h2>🗺️ Live India AQI Map</h2>
+      <p>Colored markers show air quality — click any to explore</p>
+    </div>
+    <div id="map"></div>
+  </section>
+
+  <!-- ALL INDIA CITIES GRID -->
+  <section class="cities-wrap">
+    <div class="section-head">
+      <h2>🇮🇳 All India Cities</h2>
+      <p id="loadStatus">Loading air quality data for all cities...</p>
+    </div>
+
+    <!-- STATE FILTER -->
+    <div class="filter-bar" id="filterBar">
+      <button class="filter-btn active" onclick="filterState('All', this)">All States</button>
+      <button class="filter-btn" onclick="filterState('Maharashtra', this)">Maharashtra</button>
+      <button class="filter-btn" onclick="filterState('Delhi', this)">Delhi</button>
+      <button class="filter-btn" onclick="filterState('Uttar Pradesh', this)">Uttar Pradesh</button>
+      <button class="filter-btn" onclick="filterState('Rajasthan', this)">Rajasthan</button>
+      <button class="filter-btn" onclick="filterState('Gujarat', this)">Gujarat</button>
+      <button class="filter-btn" onclick="filterState('Karnataka', this)">Karnataka</button>
+      <button class="filter-btn" onclick="filterState('Tamil Nadu', this)">Tamil Nadu</button>
+      <button class="filter-btn" onclick="filterState('West Bengal', this)">West Bengal</button>
+    </div>
+
+    <div class="cities-grid" id="citiesGrid"></div>
+  </section>
+
+  <!-- AQI LEGEND -->
+  <section class="legend-wrap">
+    <div class="section-head">
+      <h2>📊 AQI Scale Guide</h2>
+    </div>
+    <div class="legend-grid">
+      <div class="legend-item" style="--c:#4ade80">
+        <div class="legend-num">1</div>
+        <div class="legend-label">Good</div>
+        <div class="legend-desc">Air quality is satisfactory. No health risk.</div>
+      </div>
+      <div class="legend-item" style="--c:#facc15">
+        <div class="legend-num">2</div>
+        <div class="legend-label">Fair</div>
+        <div class="legend-desc">Acceptable. Sensitive groups take care.</div>
+      </div>
+      <div class="legend-item" style="--c:#fb923c">
+        <div class="legend-num">3</div>
+        <div class="legend-label">Moderate</div>
+        <div class="legend-desc">Limit prolonged outdoor activities.</div>
+      </div>
+      <div class="legend-item" style="--c:#f87171">
+        <div class="legend-num">4</div>
+        <div class="legend-label">Poor</div>
+        <div class="legend-desc">Health effects for everyone. Wear mask.</div>
+      </div>
+      <div class="legend-item" style="--c:#c084fc">
+        <div class="legend-num">5</div>
+        <div class="legend-label">Very Poor</div>
+        <div class="legend-desc">Serious health risk. Stay indoors.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- HEALTH TIPS -->
+  <section class="tips-wrap">
+    <div class="section-head">
+      <h2>💡 Health Protection Tips</h2>
+    </div>
+    <div class="tips-grid">
+      <div class="tip">
+        <div class="tip-icon">😷</div>
+        <h4>Wear N95 Mask</h4>
+        <p>Wear mask outdoors when AQI is above 3 (Moderate)</p>
+      </div>
+      <div class="tip">
+        <div class="tip-icon">🪟</div>
+        <h4>Close Windows</h4>
+        <p>Keep windows shut on poor and very poor air days</p>
+      </div>
+      <div class="tip">
+        <div class="tip-icon">🏃</div>
+        <h4>Exercise Early</h4>
+        <p>Exercise before 7 AM when air quality is best</p>
+      </div>
+      <div class="tip">
+        <div class="tip-icon">🌱</div>
+        <h4>Indoor Plants</h4>
+        <p>Spider plant, Peace lily clean your indoor air naturally</p>
+      </div>
+      <div class="tip">
+        <div class="tip-icon">💧</div>
+        <h4>Stay Hydrated</h4>
+        <p>Drink extra water to help flush pollutants from body</p>
+      </div>
+      <div class="tip">
+        <div class="tip-icon">📱</div>
+        <h4>Check Daily</h4>
+        <p>Check AQI every morning before going outside</p>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="footer-content">
+      <div class="footer-brand">🌿 AirSafe India</div>
+      <p>Built for HackBlitz Season 3 &nbsp;·&nbsp; JIT ACM Student Chapter &nbsp;·&nbsp; Data by OpenWeatherMap</p>
+    </div>
+  </footer>
+
+  <script src="script.js"></script>
+</body>
+</html>
